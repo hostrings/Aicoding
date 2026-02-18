@@ -31,6 +31,17 @@
       ],
       "js": ["content-deepseek.js"],
       "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "http://localhost/*",
+        "http://127.0.0.1/*",
+        "https://localhost/*",
+        "https://127.0.0.1/*",
+        "file:///*"
+      ],
+      "js": ["content-bridge.js"],
+      "run_at": "document_idle"
     }
   ],
   "externally_connectable": {
@@ -39,7 +50,6 @@
       "https://localhost/*",
       "http://127.0.0.1/*",
       "https://127.0.0.1/*",
-      "file:///*",
       "http://*/*",
       "https://*/*"
     ]

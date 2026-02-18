@@ -116,6 +116,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     sendResponse({ ok: true });
     return;
   }
+
+  // Forward any other messages (PING, GET_STATUS, SEND_PROMPT, etc.)
+  // coming from the content-bridge.js relay through the same handler
+  // used for external messages.
+  handleExternalMessage(message, sender).then(sendResponse);
+  return true;
 });
 
 chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => {

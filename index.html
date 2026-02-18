@@ -633,8 +633,9 @@
                 <div class="browser-detect" id="browserDetect">Detecting browser...</div>
 
                 <div class="ext-banner" id="extBanner" style="display:none;">
-                    <strong>Extension Required</strong><br>
-                    Install the <em>AI Web IDE Bridge</em> extension to connect directly to ChatGPT &amp; DeepSeek.
+                    <strong>Extension Not Detected</strong><br>
+                    Install the <em>AI Web IDE Bridge</em> extension to connect directly to ChatGPT &amp; DeepSeek without API keys.
+                    If already installed, reload this page or click Refresh Status.
                     <br><a href="#" id="setupLink">View Setup Instructions</a>
                 </div>
 
@@ -711,11 +712,13 @@
                 <li>Select the <code>extension/</code> folder from this project.</li>
             </ol>
 
-            <p><strong>Step 2 &mdash; Copy the Extension ID</strong></p>
+            <p><strong>Step 2 &mdash; Enable file:// access (if opening index.html directly)</strong></p>
             <ol>
-                <li>After loading, the extension appears in the list with an <strong>ID</strong> like <code>abcdefghijklmnop...</code></li>
-                <li>Copy that ID and paste it into the field below.</li>
+                <li>On the extensions page, find <strong>AI Web IDE Bridge</strong> and click <strong>Details</strong>.</li>
+                <li>Toggle on <strong>"Allow access to file URLs"</strong>.</li>
+                <li>This lets the extension auto-detect the IDE page without needing an ID.</li>
             </ol>
+            <p style="font-size:11px; color:#888;">Alternatively, serve the IDE with a local server: <code>python -m http.server 8080</code> and open <code>http://localhost:8080</code>.</p>
 
             <p><strong>Step 3 &mdash; Log in to your AI providers</strong></p>
             <ol>
@@ -724,8 +727,9 @@
                 <li>Come back here and click <strong>Refresh Status</strong>.</li>
             </ol>
 
-            <p><strong>Extension ID:</strong></p>
-            <input type="text" id="extIdInput" class="chat-input" style="min-height:28px; margin-bottom:8px;" placeholder="Paste your extension ID here (e.g. abcdefghij...)">
+            <p><strong>Step 4 &mdash; (Optional) Extension ID</strong></p>
+            <p style="font-size:11px; color:#888;">If auto-detection doesn't work, paste the extension ID below. You can find it on the extensions page after loading the extension.</p>
+            <input type="text" id="extIdInput" class="chat-input" style="min-height:28px; margin-bottom:8px;" placeholder="Extension ID (optional — auto-detection usually works)">
             <div style="display: flex; gap: 8px;">
                 <button class="btn btn-success" id="saveExtIdBtn" style="flex:1;">Save &amp; Connect</button>
                 <button class="btn btn-secondary" id="closeModalBtn" style="flex:1;">Close</button>
@@ -792,34 +796,105 @@
         }
 
         // ---- Extension Communication ----
+        // Supports two transport mechanisms:
+        //   1. chrome.runtime.sendMessage (works on http/https with extension ID)
+        //   2. window.postMessage bridge (works on file:// and everywhere the
+        //      content-bridge.js content script is injected)
+
         async checkExtension() {
-            if (!this.extensionId) {
-                this.showExtensionBanner(true);
-                this.updateAIStatus('Extension not configured');
+            // First try the postMessage bridge (injected by content-bridge.js)
+            this.bridgeAvailable = false;
+            this._bridgeCallbacks = this._bridgeCallbacks || new Map();
+            this._setupBridgeListener();
+
+            // Give the bridge script a moment to announce itself
+            await new Promise(r => setTimeout(r, 600));
+
+            if (this.bridgeAvailable) {
+                this.extensionConnected = true;
+                this.showExtensionBanner(false);
+                this.addMessage('system', 'Extension connected via bridge (auto-detected)');
+                await this.refreshProviderStatus();
                 return;
             }
 
-            try {
-                const resp = await this.sendToExtension({ type: 'PING' });
-                if (resp && resp.ok) {
-                    this.extensionConnected = true;
-                    this.showExtensionBanner(false);
-                    this.addMessage('system', 'Extension connected (v' + resp.version + ')');
-                    await this.refreshProviderStatus();
-                } else {
-                    throw new Error('No response');
-                }
-            } catch (e) {
-                this.extensionConnected = false;
-                this.showExtensionBanner(true);
-                this.updateAIStatus('Extension not found — click setup');
+            // Fallback: try chrome.runtime.sendMessage with extension ID
+            if (this.extensionId) {
+                try {
+                    const resp = await this._sendDirect({ type: 'PING' });
+                    if (resp && resp.ok) {
+                        this.extensionConnected = true;
+                        this.showExtensionBanner(false);
+                        this.addMessage('system', 'Extension connected via ID (v' + resp.version + ')');
+                        await this.refreshProviderStatus();
+                        return;
+                    }
+                } catch (e) { /* fall through */ }
             }
+
+            this.extensionConnected = false;
+            this.showExtensionBanner(true);
+            this.updateAIStatus('Extension not found — click setup');
+        }
+
+        _setupBridgeListener() {
+            if (this._bridgeListenerAttached) return;
+            this._bridgeListenerAttached = true;
+
+            window.addEventListener('message', (event) => {
+                if (event.source !== window) return;
+                if (!event.data || event.data.channel !== 'AI_WEB_IDE_BRIDGE') return;
+                if (event.data.direction !== 'from-extension') return;
+
+                // Bridge ready announcement
+                if (event.data.id === '__bridge_ready__') {
+                    this.bridgeAvailable = true;
+                    return;
+                }
+
+                const cb = this._bridgeCallbacks.get(event.data.id);
+                if (cb) {
+                    this._bridgeCallbacks.delete(event.data.id);
+                    if (event.data.error) cb.reject(new Error(event.data.error));
+                    else cb.resolve(event.data.response);
+                }
+            });
         }
 
         sendToExtension(message) {
+            // Prefer bridge if available (works on file:// too)
+            if (this.bridgeAvailable) return this._sendViaBridge(message);
+            // Fallback to direct chrome.runtime
+            if (this.extensionId) return this._sendDirect(message);
+            return Promise.reject(new Error('Extension not available'));
+        }
+
+        _sendViaBridge(payload) {
             return new Promise((resolve, reject) => {
-                if (!this.extensionId || typeof chrome === 'undefined' || !chrome.runtime) {
-                    reject(new Error('Extension not available'));
+                const id = `br_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+                const timeout = setTimeout(() => {
+                    this._bridgeCallbacks.delete(id);
+                    reject(new Error('Bridge response timeout'));
+                }, 130000);
+
+                this._bridgeCallbacks.set(id, {
+                    resolve: (r) => { clearTimeout(timeout); resolve(r); },
+                    reject:  (e) => { clearTimeout(timeout); reject(e); }
+                });
+
+                window.postMessage({
+                    channel: 'AI_WEB_IDE_BRIDGE',
+                    direction: 'to-extension',
+                    id,
+                    payload
+                }, '*');
+            });
+        }
+
+        _sendDirect(message) {
+            return new Promise((resolve, reject) => {
+                if (typeof chrome === 'undefined' || !chrome.runtime) {
+                    reject(new Error('chrome.runtime not available'));
                     return;
                 }
                 try {
@@ -1024,12 +1099,10 @@ web interface you normally use — just automated.
 
         async saveExtensionId() {
             const id = document.getElementById('extIdInput').value.trim();
-            if (!id) {
-                this.addMessage('system', 'Please paste your extension ID');
-                return;
+            if (id) {
+                this.extensionId = id;
+                localStorage.setItem('ai_ide_ext_id', id);
             }
-            this.extensionId = id;
-            localStorage.setItem('ai_ide_ext_id', id);
             this.hideSetupModal();
             await this.checkExtension();
         }

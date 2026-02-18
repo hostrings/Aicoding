@@ -12,10 +12,20 @@ The system has two parts:
 The extension injects content scripts into `chatgpt.com` and `chat.deepseek.com`. When you send a prompt from the IDE, the extension types it into the real ChatGPT/DeepSeek chat interface, waits for the response, and sends it back. All communication uses Chrome's `runtime.sendMessageExternal` API.
 
 ```
-┌─────────────┐     chrome.runtime      ┌──────────────────┐     DOM injection     ┌──────────────┐
-│  index.html │ ◄──────────────────────► │  Extension BG    │ ◄──────────────────► │  ChatGPT /   │
-│  (IDE Page) │   sendMessageExternal    │  (background.js) │   content scripts    │  DeepSeek    │
-└─────────────┘                          └──────────────────┘                      └──────────────┘
+                  ┌───────────────────────┐
+                  │   Extension (BG)      │
+                  │   background.js       │
+                  └───┬──────────────┬────┘
+                      │              │
+         chrome.runtime.sendMessage  │  chrome.tabs.sendMessage
+                      │              │
+            ┌─────────┴──┐    ┌──────┴───────────┐
+            │ IDE Page   │    │ ChatGPT/DeepSeek  │
+            │ index.html │    │ content scripts   │
+            └────────────┘    └──────────────────-┘
+
+Transport A (http/https):  IDE ──chrome.runtime.sendMessageExternal──► BG
+Transport B (file:// etc): IDE ──window.postMessage──► content-bridge.js ──chrome.runtime.sendMessage──► BG
 ```
 
 ## Requirements
@@ -34,18 +44,22 @@ The extension injects content scripts into `chatgpt.com` and `chat.deepseek.com`
 4. Select the `extension/` folder from this project
 5. Note the **Extension ID** shown (e.g. `abcdefghijklmnopqrstuvwxyz`)
 
-### Step 2 — Open the IDE
+### Step 2 — Enable file:// access (if opening index.html directly)
 
-Open `index.html` in your browser. You can:
-- Double-click the file
-- Use a local web server (`python -m http.server 8080`)
-- Deploy to any web host
+1. On the extensions page, find **AI Web IDE Bridge** and click **Details**
+2. Toggle on **"Allow access to file URLs"**
+3. This lets the extension's bridge content script auto-detect the IDE on `file://` pages
 
-### Step 3 — Configure the Extension ID
+Alternatively, serve the IDE with a local HTTP server:
+```bash
+python -m http.server 8080
+# Then open http://localhost:8080
+```
 
-1. In the IDE, click **"View Setup Instructions"** in the right panel
-2. Paste your Extension ID into the input field
-3. Click **"Save & Connect"**
+### Step 3 — Open the IDE
+
+Open `index.html` in your browser. The extension auto-detects the page and connects.
+If auto-detection fails, click "View Setup Instructions" in the IDE to enter the extension ID manually.
 
 ### Step 4 — Log In to AI Providers
 
@@ -73,6 +87,7 @@ Open `index.html` in your browser. You can:
     ├── background.js          # Service worker — message routing
     ├── content-chatgpt.js     # Content script for chatgpt.com
     ├── content-deepseek.js    # Content script for chat.deepseek.com
+    ├── content-bridge.js      # Bridge for file:// and localhost pages
     ├── popup.html             # Extension popup UI
     ├── popup.js               # Extension popup logic
     └── icons/

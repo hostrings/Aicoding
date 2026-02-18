@@ -1,0 +1,1667 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Web IDE - Browser AI Integration</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            height: 100vh;
+            background: #1e1e1e;
+            color: #cccccc;
+            overflow: hidden;
+            padding-bottom: 22px;
+        }
+
+        .titlebar {
+            height: 30px;
+            background: #3c3c3c;
+            display: flex;
+            align-items: center;
+            padding: 0 12px;
+            font-size: 12px;
+            color: #cccccc;
+            border-bottom: 1px solid #2d2d30;
+        }
+
+        .header {
+            height: 35px;
+            background: #2d2d30;
+            border-bottom: 1px solid #3e3e42;
+            display: flex;
+            align-items: center;
+            padding: 0 12px;
+            gap: 12px;
+        }
+
+        .header-title {
+            font-size: 13px;
+            color: #cccccc;
+            font-weight: 400;
+        }
+
+        .btn {
+            background: #0e639c;
+            color: white;
+            border: none;
+            padding: 4px 8px;
+            border-radius: 2px;
+            cursor: pointer;
+            font-size: 11px;
+            height: 24px;
+        }
+
+        .btn:hover { background: #1177bb; }
+        .btn:disabled { background: #666; cursor: not-allowed; }
+
+        .btn-secondary { background: #5a5a5a; }
+        .btn-secondary:hover { background: #6a6a6a; }
+
+        .btn-success { background: #28a745; }
+        .btn-success:hover { background: #218838; }
+
+        .btn-danger { background: #dc3545; }
+        .btn-danger:hover { background: #c82333; }
+
+        .main-container {
+            display: flex;
+            height: calc(100vh - 109px);
+            position: relative;
+        }
+
+        /* ---------- Sidebar ---------- */
+        .sidebar {
+            width: 300px;
+            background: #252526;
+            border-right: 1px solid #3e3e42;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .sidebar-section { border-bottom: 1px solid #3e3e42; }
+
+        .section-header {
+            padding: 8px 12px;
+            background: #2d2d30;
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #cccccc;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .section-content {
+            max-height: 200px;
+            overflow-y: auto;
+        }
+
+        .explorer-section { flex: 1; }
+        .explorer-section .section-content {
+            max-height: none;
+            flex: 1;
+            padding: 8px;
+            overflow-y: auto;
+            overflow-x: hidden;
+            scrollbar-width: thin;
+            scrollbar-color: #424242 #2d2d30;
+            min-height: 0;
+        }
+
+        .file-tree { height: auto; min-height: 100%; }
+
+        .file-item, .folder-item {
+            display: flex;
+            align-items: center;
+            padding: 2px 8px;
+            cursor: pointer;
+            border-radius: 2px;
+            font-size: 12px;
+            user-select: none;
+        }
+
+        .file-item:hover, .folder-item:hover { background: #2a2d2e; }
+        .file-item.selected { background: #094771; color: white; }
+
+        .file-icon, .folder-icon {
+            width: 16px;
+            height: 16px;
+            margin-right: 6px;
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .expand-icon {
+            width: 16px;
+            height: 16px;
+            margin-right: 2px;
+            font-size: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.1s;
+        }
+
+        .expand-icon.expanded { transform: rotate(90deg); }
+
+        .template-item {
+            padding: 8px 12px;
+            cursor: pointer;
+            border-radius: 2px;
+            font-size: 12px;
+            margin: 2px 8px;
+            background: #2d2d30;
+            border: 1px solid #3e3e42;
+        }
+
+        .template-item:hover { background: #383838; border-color: #0e639c; }
+        .template-item.selected { background: #094771; border-color: #1177bb; }
+
+        /* ---------- Editor ---------- */
+        .editor-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .editor-tabs {
+            height: 35px;
+            background: #2d2d30;
+            border-bottom: 1px solid #3e3e42;
+            display: flex;
+            align-items: center;
+            overflow-x: auto;
+        }
+
+        .tab {
+            background: #2d2d30;
+            border: none;
+            color: #969696;
+            padding: 8px 16px;
+            font-size: 12px;
+            cursor: pointer;
+            border-radius: 0;
+            white-space: nowrap;
+            border-right: 1px solid #3e3e42;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .tab:hover { background: #383838; }
+        .tab.active { background: #1e1e1e; color: white; }
+
+        .tab-close { font-size: 14px; cursor: pointer; opacity: 0.7; }
+        .tab-close:hover { opacity: 1; color: #f48771; }
+
+        .editor { flex: 1; background: #1e1e1e; }
+
+        .editor-toolbar {
+            height: 32px;
+            background: #2d2d30;
+            border-bottom: 1px solid #3e3e42;
+            display: flex;
+            align-items: center;
+            padding: 0 8px;
+            gap: 8px;
+        }
+
+        .toolbar-btn {
+            background: #5a5a5a;
+            color: white;
+            border: none;
+            padding: 4px 8px;
+            border-radius: 2px;
+            cursor: pointer;
+            font-size: 10px;
+            height: 20px;
+        }
+
+        .toolbar-btn:hover { background: #6a6a6a; }
+
+        /* ---------- AI Panel ---------- */
+        .ai-panel {
+            width: 420px;
+            background: #252526;
+            border-left: 1px solid #3e3e42;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .ai-header {
+            padding: 8px 12px;
+            background: #2d2d30;
+            border-bottom: 1px solid #3e3e42;
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        /* ---------- Connection Panel ---------- */
+        .connection-panel {
+            padding: 12px;
+            border-bottom: 1px solid #3e3e42;
+            background: #2d2d30;
+        }
+
+        .browser-detect {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 10px;
+            border-radius: 4px;
+            margin-bottom: 10px;
+            font-size: 12px;
+        }
+
+        .browser-detect.chrome { background: #1a3a2a; color: #90ee90; }
+        .browser-detect.edge { background: #1a2a3a; color: #90c0ee; }
+        .browser-detect.unsupported { background: #3a1a1a; color: #f48771; }
+
+        .provider-card {
+            border: 1px solid #3e3e42;
+            border-radius: 6px;
+            padding: 10px 12px;
+            margin-bottom: 8px;
+            cursor: pointer;
+            transition: all 0.15s;
+            position: relative;
+        }
+
+        .provider-card:hover { border-color: #0e639c; background: #2a2d2e; }
+        .provider-card.selected { border-color: #1177bb; background: #094771; }
+        .provider-card.disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .provider-card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 4px;
+        }
+
+        .provider-card-name {
+            font-size: 13px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .provider-card-desc {
+            font-size: 10px;
+            color: #888;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+        .status-dot.green { background: #28a745; }
+        .status-dot.red { background: #dc3545; }
+        .status-dot.yellow { background: #ffc107; }
+        .status-dot.blue { background: #007bff; animation: pulse 1.5s infinite; }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+
+        .connection-actions {
+            display: flex;
+            gap: 6px;
+            margin-top: 8px;
+        }
+
+        .ext-banner {
+            background: #1a2a3a;
+            border: 1px solid #0e639c;
+            border-radius: 4px;
+            padding: 8px 10px;
+            margin-bottom: 10px;
+            font-size: 11px;
+            line-height: 1.5;
+        }
+
+        .ext-banner a {
+            color: #4fc3f7;
+            text-decoration: none;
+        }
+
+        .ext-banner a:hover { text-decoration: underline; }
+
+        .quick-actions {
+            display: flex;
+            gap: 4px;
+            flex-wrap: wrap;
+            margin-top: 8px;
+        }
+
+        .quick-action-btn {
+            background: #5a5a5a;
+            color: white;
+            border: none;
+            padding: 2px 6px;
+            border-radius: 2px;
+            cursor: pointer;
+            font-size: 9px;
+        }
+
+        .quick-action-btn:hover { background: #6a6a6a; }
+
+        /* ---------- Chat ---------- */
+        .chat-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+        }
+
+        .chat-messages {
+            flex: 1;
+            padding: 8px;
+            overflow-y: auto;
+            font-size: 12px;
+            max-height: calc(100vh - 420px);
+            min-height: 200px;
+            scrollbar-width: thin;
+            scrollbar-color: #424242 #2d2d30;
+        }
+
+        .message { margin-bottom: 12px; font-size: 12px; }
+        .message-user { background: #0e4f79; padding: 8px 10px; border-radius: 4px; margin-left: 16px; }
+        .message-ai { background: #2d2d30; padding: 8px 10px; border-radius: 4px; margin-right: 16px; position: relative; }
+        .message-system { background: #1a472a; padding: 6px 8px; border-radius: 3px; font-size: 11px; color: #90ee90; text-align: center; }
+
+        .code-block {
+            background: #1e1e1e;
+            border: 1px solid #3e3e42;
+            border-radius: 3px;
+            padding: 8px;
+            margin: 6px 0;
+            font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+            font-size: 11px;
+            overflow-x: auto;
+            position: relative;
+        }
+
+        .code-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 4px 8px;
+            background: #2d2d30;
+            border-bottom: 1px solid #3e3e42;
+            font-size: 10px;
+            color: #cccccc;
+        }
+
+        .create-file-btn {
+            background: #28a745;
+            color: white;
+            border: none;
+            padding: 2px 6px;
+            border-radius: 2px;
+            cursor: pointer;
+            font-size: 9px;
+        }
+
+        .create-file-btn:hover { background: #218838; }
+
+        .chat-input-container {
+            padding: 8px;
+            background: #2d2d30;
+            border-top: 1px solid #3e3e42;
+        }
+
+        .chat-input {
+            width: 100%;
+            background: #3c3c3c;
+            border: 1px solid #5a5a5a;
+            color: #d4d4d4;
+            padding: 6px 8px;
+            border-radius: 3px;
+            resize: vertical;
+            min-height: 40px;
+            font-size: 12px;
+            font-family: inherit;
+        }
+
+        .chat-controls {
+            display: flex;
+            gap: 6px;
+            margin-top: 6px;
+        }
+
+        /* ---------- Status Bar ---------- */
+        .status-bar {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 22px;
+            background: #007acc;
+            color: white;
+            font-size: 11px;
+            display: flex;
+            align-items: center;
+            padding: 0 12px;
+            gap: 16px;
+            z-index: 1000;
+        }
+
+        .loading { color: #4fc3f7; }
+        .error { color: #f48771; }
+
+        /* ---------- Setup Modal ---------- */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.7);
+            z-index: 2000;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .modal-overlay.visible {
+            display: flex;
+        }
+
+        .modal {
+            background: #252526;
+            border: 1px solid #3e3e42;
+            border-radius: 8px;
+            width: 520px;
+            max-height: 80vh;
+            overflow-y: auto;
+            padding: 24px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+        }
+
+        .modal h2 {
+            font-size: 18px;
+            color: #ffffff;
+            margin-bottom: 16px;
+        }
+
+        .modal p {
+            font-size: 13px;
+            line-height: 1.6;
+            margin-bottom: 12px;
+        }
+
+        .modal ol, .modal ul {
+            margin-left: 20px;
+            margin-bottom: 12px;
+        }
+
+        .modal li {
+            font-size: 13px;
+            line-height: 1.6;
+            margin-bottom: 4px;
+        }
+
+        .modal code {
+            background: #1e1e1e;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: monospace;
+            font-size: 12px;
+        }
+
+        .modal .btn {
+            margin-top: 12px;
+        }
+
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #2d2d30; }
+        ::-webkit-scrollbar-thumb { background: #424242; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #4f4f4f; }
+    </style>
+</head>
+<body>
+    <div class="titlebar">
+        AI Web IDE - Browser AI Integration (No API Keys Required)
+    </div>
+
+    <div class="header">
+        <span class="header-title">File</span>
+        <button class="btn" id="selectDirBtn">Open Folder</button>
+        <button class="btn btn-secondary" id="newProjectBtn">New Project</button>
+        <span id="currentDir" style="font-size: 11px; color: #888;"></span>
+    </div>
+
+    <div class="main-container">
+        <!-- Sidebar -->
+        <div class="sidebar">
+            <div class="sidebar-section">
+                <div class="section-header">Project Templates</div>
+                <div class="section-content">
+                    <div class="template-item" data-template="html">
+                        <div style="font-weight: 600;">HTML/CSS/JS</div>
+                        <div style="font-size: 10px; color: #888;">Static website with modern JS</div>
+                    </div>
+                    <div class="template-item" data-template="php">
+                        <div style="font-weight: 600;">PHP Application</div>
+                        <div style="font-size: 10px; color: #888;">Pure PHP with MVC structure</div>
+                    </div>
+                    <div class="template-item" data-template="laravel">
+                        <div style="font-weight: 600;">Laravel App</div>
+                        <div style="font-size: 10px; color: #888;">Laravel framework project</div>
+                    </div>
+                    <div class="template-item" data-template="codeigniter">
+                        <div style="font-weight: 600;">CodeIgniter</div>
+                        <div style="font-size: 10px; color: #888;">CodeIgniter 4 application</div>
+                    </div>
+                    <div class="template-item" data-template="wordpress">
+                        <div style="font-weight: 600;">WordPress Plugin</div>
+                        <div style="font-size: 10px; color: #888;">Complete plugin structure</div>
+                    </div>
+                    <div class="template-item" data-template="fullstack">
+                        <div style="font-weight: 600;">Full Stack App</div>
+                        <div style="font-size: 10px; color: #888;">React + Node.js + Database</div>
+                    </div>
+                    <div class="template-item" data-template="shopify">
+                        <div style="font-weight: 600;">Shopify App</div>
+                        <div style="font-size: 10px; color: #888;">Complete Shopify integration</div>
+                    </div>
+                    <div class="template-item" data-template="chrome">
+                        <div style="font-weight: 600;">Chrome Extension</div>
+                        <div style="font-size: 10px; color: #888;">Manifest V3 extension</div>
+                    </div>
+                    <div class="template-item" data-template="api">
+                        <div style="font-weight: 600;">REST API</div>
+                        <div style="font-size: 10px; color: #888;">Express.js API server</div>
+                    </div>
+                    <div class="template-item" data-template="database">
+                        <div style="font-weight: 600;">Database Project</div>
+                        <div style="font-size: 10px; color: #888;">Custom database with APIs</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sidebar-section explorer-section">
+                <div class="section-header">
+                    <span>Explorer</span>
+                    <span id="fileCount">0 files</span>
+                </div>
+                <div class="section-content">
+                    <div class="file-tree" id="fileTree">
+                        <div style="color: #888; font-size: 11px; padding: 16px; text-align: center;">
+                            Select a project template or open a folder
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Editor Area -->
+        <div class="editor-area">
+            <div class="editor-tabs" id="editorTabs">
+                <div class="tab active" id="welcomeTab"><span>Welcome</span></div>
+            </div>
+            <div class="editor-toolbar">
+                <button class="toolbar-btn" id="saveBtn">Save</button>
+                <button class="toolbar-btn" id="saveAllBtn">Save All</button>
+                <span style="font-size: 10px; color: #888; margin-left: auto;" id="editorStatus">Welcome</span>
+            </div>
+            <div class="editor" id="editor"></div>
+        </div>
+
+        <!-- AI Panel -->
+        <div class="ai-panel">
+            <div class="ai-header">AI Assistant &mdash; Direct Browser Connection</div>
+
+            <!-- Connection Panel -->
+            <div class="connection-panel">
+                <div class="browser-detect" id="browserDetect">Detecting browser...</div>
+
+                <div class="ext-banner" id="extBanner" style="display:none;">
+                    <strong>Extension Required</strong><br>
+                    Install the <em>AI Web IDE Bridge</em> extension to connect directly to ChatGPT &amp; DeepSeek.
+                    <br><a href="#" id="setupLink">View Setup Instructions</a>
+                </div>
+
+                <div id="providerCards">
+                    <div class="provider-card disabled" id="card-chatgpt" data-provider="chatgpt">
+                        <div class="provider-card-header">
+                            <span class="provider-card-name">
+                                <span class="status-dot red" id="dot-chatgpt"></span>
+                                ChatGPT
+                            </span>
+                            <span style="font-size:10px;color:#888" id="label-chatgpt">Not connected</span>
+                        </div>
+                        <div class="provider-card-desc">Uses your logged-in ChatGPT session &mdash; no API key needed</div>
+                    </div>
+                    <div class="provider-card disabled" id="card-deepseek" data-provider="deepseek">
+                        <div class="provider-card-header">
+                            <span class="provider-card-name">
+                                <span class="status-dot red" id="dot-deepseek"></span>
+                                DeepSeek
+                            </span>
+                            <span style="font-size:10px;color:#888" id="label-deepseek">Not connected</span>
+                        </div>
+                        <div class="provider-card-desc">Uses your logged-in DeepSeek session &mdash; no API key needed</div>
+                    </div>
+                </div>
+
+                <div class="connection-actions">
+                    <button class="btn btn-secondary" id="refreshStatusBtn" style="flex:1;">Refresh Status</button>
+                    <button class="btn" id="openChatGPTBtn" style="flex:1;">Open ChatGPT</button>
+                    <button class="btn" id="openDeepSeekBtn" style="flex:1;">Open DeepSeek</button>
+                </div>
+
+                <div class="quick-actions">
+                    <button class="quick-action-btn" data-action="fix-bugs">Fix Bugs</button>
+                    <button class="quick-action-btn" data-action="optimize">Optimize</button>
+                    <button class="quick-action-btn" data-action="document">Document</button>
+                    <button class="quick-action-btn" data-action="test">Add Tests</button>
+                    <button class="quick-action-btn" data-action="refactor">Refactor</button>
+                    <button class="quick-action-btn" data-action="new-chat">New Chat</button>
+                </div>
+            </div>
+
+            <div class="chat-container">
+                <div class="chat-messages" id="chatMessages"></div>
+                <div class="chat-input-container">
+                    <textarea class="chat-input" id="chatInput" placeholder="Describe what you want to build... (Ctrl+Enter to send)"></textarea>
+                    <div class="chat-controls">
+                        <button class="btn" id="sendBtn" style="flex:1;">Send</button>
+                        <button class="btn btn-danger" id="stopBtn" style="display:none;">Stop</button>
+                        <button class="btn btn-secondary" id="clearBtn">Clear</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="status-bar">
+        <span id="statusText">Ready</span>
+        <span id="selectedTemplate">No template</span>
+        <span id="aiStatus">AI Disconnected</span>
+    </div>
+
+    <!-- Setup Modal -->
+    <div class="modal-overlay" id="setupModal">
+        <div class="modal">
+            <h2>Extension Setup Instructions</h2>
+            <p>The <strong>AI Web IDE Bridge</strong> browser extension lets this page talk directly to ChatGPT and DeepSeek using your existing logged-in browser sessions. No API keys, no tokens &mdash; completely free.</p>
+
+            <p><strong>Step 1 &mdash; Load the extension</strong></p>
+            <ol>
+                <li>Open <code>chrome://extensions</code> (Chrome) or <code>edge://extensions</code> (Edge).</li>
+                <li>Enable <strong>Developer mode</strong> (top-right toggle).</li>
+                <li>Click <strong>"Load unpacked"</strong>.</li>
+                <li>Select the <code>extension/</code> folder from this project.</li>
+            </ol>
+
+            <p><strong>Step 2 &mdash; Copy the Extension ID</strong></p>
+            <ol>
+                <li>After loading, the extension appears in the list with an <strong>ID</strong> like <code>abcdefghijklmnop...</code></li>
+                <li>Copy that ID and paste it into the field below.</li>
+            </ol>
+
+            <p><strong>Step 3 &mdash; Log in to your AI providers</strong></p>
+            <ol>
+                <li>Open <a href="https://chatgpt.com" target="_blank">chatgpt.com</a> and/or <a href="https://chat.deepseek.com" target="_blank">chat.deepseek.com</a> in another tab.</li>
+                <li>Make sure you are <strong>logged in</strong> on those pages.</li>
+                <li>Come back here and click <strong>Refresh Status</strong>.</li>
+            </ol>
+
+            <p><strong>Extension ID:</strong></p>
+            <input type="text" id="extIdInput" class="chat-input" style="min-height:28px; margin-bottom:8px;" placeholder="Paste your extension ID here (e.g. abcdefghij...)">
+            <div style="display: flex; gap: 8px;">
+                <button class="btn btn-success" id="saveExtIdBtn" style="flex:1;">Save &amp; Connect</button>
+                <button class="btn btn-secondary" id="closeModalBtn" style="flex:1;">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Monaco Editor -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.34.1/min/vs/loader.min.js"></script>
+
+    <script>
+    class AIWebIDE {
+        constructor() {
+            this.directoryHandle = null;
+            this.currentFile = null;
+            this.currentFileHandle = null;
+            this.fileTree = new Map();
+            this.openTabs = new Map();
+            this.chatHistory = [];
+            this.abortController = null;
+            this.selectedTemplate = null;
+            this.fileCounter = 0;
+            this.monacoEditor = null;
+            this.activeTab = 'welcome';
+            this.createdFiles = new Set();
+            this.hasUnsavedChanges = false;
+            this.expandedFolders = new Set();
+
+            // Extension / provider state
+            this.extensionId = localStorage.getItem('ai_ide_ext_id') || '';
+            this.extensionConnected = false;
+            this.selectedProvider = null;
+            this.providerStatus = {
+                chatgpt: { tabOpen: false, loggedIn: false },
+                deepseek: { tabOpen: false, loggedIn: false }
+            };
+            this.isGenerating = false;
+
+            this.detectBrowser();
+            this.initializeMonaco();
+            this.initializeEventListeners();
+            this.initializeTemplates();
+            this.showWelcomeMessage();
+            this.checkExtension();
+        }
+
+        // ---- Browser Detection ----
+        detectBrowser() {
+            const ua = navigator.userAgent;
+            const el = document.getElementById('browserDetect');
+            if (ua.includes('Edg/')) {
+                this.browser = 'edge';
+                el.className = 'browser-detect edge';
+                el.textContent = 'Microsoft Edge detected — fully supported';
+            } else if (ua.includes('Chrome/') && !ua.includes('Edg/')) {
+                this.browser = 'chrome';
+                el.className = 'browser-detect chrome';
+                el.textContent = 'Google Chrome detected — fully supported';
+            } else {
+                this.browser = 'unsupported';
+                el.className = 'browser-detect unsupported';
+                el.textContent = 'Unsupported browser — please use Chrome or Edge';
+            }
+        }
+
+        // ---- Extension Communication ----
+        async checkExtension() {
+            if (!this.extensionId) {
+                this.showExtensionBanner(true);
+                this.updateAIStatus('Extension not configured');
+                return;
+            }
+
+            try {
+                const resp = await this.sendToExtension({ type: 'PING' });
+                if (resp && resp.ok) {
+                    this.extensionConnected = true;
+                    this.showExtensionBanner(false);
+                    this.addMessage('system', 'Extension connected (v' + resp.version + ')');
+                    await this.refreshProviderStatus();
+                } else {
+                    throw new Error('No response');
+                }
+            } catch (e) {
+                this.extensionConnected = false;
+                this.showExtensionBanner(true);
+                this.updateAIStatus('Extension not found — click setup');
+            }
+        }
+
+        sendToExtension(message) {
+            return new Promise((resolve, reject) => {
+                if (!this.extensionId || typeof chrome === 'undefined' || !chrome.runtime) {
+                    reject(new Error('Extension not available'));
+                    return;
+                }
+                try {
+                    chrome.runtime.sendMessage(this.extensionId, message, (response) => {
+                        if (chrome.runtime.lastError) {
+                            reject(new Error(chrome.runtime.lastError.message));
+                        } else {
+                            resolve(response);
+                        }
+                    });
+                } catch (err) {
+                    reject(err);
+                }
+            });
+        }
+
+        showExtensionBanner(show) {
+            document.getElementById('extBanner').style.display = show ? 'block' : 'none';
+        }
+
+        async refreshProviderStatus() {
+            const dots = { chatgpt: 'dot-chatgpt', deepseek: 'dot-deepseek' };
+            const labels = { chatgpt: 'label-chatgpt', deepseek: 'label-deepseek' };
+            const cards = { chatgpt: 'card-chatgpt', deepseek: 'card-deepseek' };
+
+            // Set to checking state
+            for (const p of ['chatgpt', 'deepseek']) {
+                document.getElementById(dots[p]).className = 'status-dot blue';
+                document.getElementById(labels[p]).textContent = 'Checking...';
+            }
+
+            try {
+                const resp = await this.sendToExtension({ type: 'GET_STATUS' });
+                if (!resp || !resp.ok) throw new Error('Bad response');
+
+                for (const p of ['chatgpt', 'deepseek']) {
+                    const data = resp[p];
+                    this.providerStatus[p] = data;
+
+                    const dot = document.getElementById(dots[p]);
+                    const label = document.getElementById(labels[p]);
+                    const card = document.getElementById(cards[p]);
+
+                    if (data.loggedIn) {
+                        dot.className = 'status-dot green';
+                        label.textContent = 'Logged in — ready';
+                        card.classList.remove('disabled');
+                    } else if (data.tabOpen) {
+                        dot.className = 'status-dot yellow';
+                        label.textContent = 'Tab open — not logged in';
+                        card.classList.add('disabled');
+                    } else {
+                        dot.className = 'status-dot red';
+                        label.textContent = 'Not connected';
+                        card.classList.add('disabled');
+                    }
+                }
+
+                // Auto-select first available provider
+                if (!this.selectedProvider) {
+                    if (this.providerStatus.chatgpt.loggedIn) {
+                        this.selectProvider('chatgpt');
+                    } else if (this.providerStatus.deepseek.loggedIn) {
+                        this.selectProvider('deepseek');
+                    }
+                }
+
+                this.updateAIStatusFromProviders();
+            } catch (e) {
+                for (const p of ['chatgpt', 'deepseek']) {
+                    document.getElementById(dots[p]).className = 'status-dot red';
+                    document.getElementById(labels[p]).textContent = 'Extension error';
+                }
+                this.updateAIStatus('Extension error — check setup');
+            }
+        }
+
+        selectProvider(provider) {
+            this.selectedProvider = provider;
+            document.querySelectorAll('.provider-card').forEach(c => c.classList.remove('selected'));
+            document.getElementById(`card-${provider}`).classList.add('selected');
+            this.updateAIStatusFromProviders();
+            this.addMessage('system', `Selected ${provider === 'chatgpt' ? 'ChatGPT' : 'DeepSeek'} as AI provider`);
+        }
+
+        updateAIStatusFromProviders() {
+            if (this.selectedProvider && this.providerStatus[this.selectedProvider]?.loggedIn) {
+                const name = this.selectedProvider === 'chatgpt' ? 'ChatGPT' : 'DeepSeek';
+                this.updateAIStatus(`Connected to ${name}`);
+                document.getElementById('aiStatus').style.color = '#90ee90';
+            } else {
+                this.updateAIStatus('No provider selected');
+                document.getElementById('aiStatus').style.color = '#f48771';
+            }
+        }
+
+        updateAIStatus(text) {
+            document.getElementById('aiStatus').textContent = text;
+        }
+
+        // ---- Monaco Editor ----
+        async initializeMonaco() {
+            require.config({ paths: { 'vs': 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.34.1/min/vs' }});
+            require(['vs/editor/editor.main'], () => {
+                this.monacoEditor = monaco.editor.create(document.getElementById('editor'), {
+                    value: this.getWelcomeContent(),
+                    language: 'markdown',
+                    theme: 'vs-dark',
+                    automaticLayout: true,
+                    fontSize: 13,
+                    wordWrap: 'on',
+                    minimap: { enabled: false },
+                    scrollBeyondLastLine: false
+                });
+                this.monacoEditor.onDidChangeModelContent(() => this.onEditorChange());
+            });
+        }
+
+        getWelcomeContent() {
+            return `# AI Web IDE — Direct Browser AI Integration
+
+Welcome! This IDE connects **directly** to ChatGPT and DeepSeek through
+your browser — no API keys, no tokens, completely free.
+
+## How It Works
+1. Install the companion browser extension (one-time setup)
+2. Log in to ChatGPT and/or DeepSeek in another tab
+3. Select your provider in the right panel
+4. Ask the AI to generate code — files are created automatically
+
+## Quick Start
+1. Click **"View Setup Instructions"** in the right panel
+2. Load the extension in Chrome/Edge
+3. Open ChatGPT or DeepSeek and log in
+4. Come back and click **"Refresh Status"**
+5. Select a project template on the left
+6. Click **"New Project"** and pick a folder
+7. Describe what you want to build!
+
+## Supported Browsers
+- Google Chrome (recommended)
+- Microsoft Edge
+
+## No API Keys Required
+The extension injects into your existing ChatGPT/DeepSeek sessions
+and automates the chat interface. Your prompts go through the same
+web interface you normally use — just automated.
+`;
+        }
+
+        // ---- Event Listeners ----
+        initializeEventListeners() {
+            document.getElementById('selectDirBtn').addEventListener('click', () => this.selectDirectory());
+            document.getElementById('newProjectBtn').addEventListener('click', () => this.createNewProject());
+            document.getElementById('sendBtn').addEventListener('click', () => this.sendMessage());
+            document.getElementById('stopBtn').addEventListener('click', () => this.stopGeneration());
+            document.getElementById('clearBtn').addEventListener('click', () => this.clearChat());
+            document.getElementById('saveBtn').addEventListener('click', () => this.saveCurrentFile());
+            document.getElementById('saveAllBtn').addEventListener('click', () => this.saveAllFiles());
+
+            document.getElementById('refreshStatusBtn').addEventListener('click', () => this.refreshProviderStatus());
+            document.getElementById('openChatGPTBtn').addEventListener('click', () => this.openProviderTab('chatgpt'));
+            document.getElementById('openDeepSeekBtn').addEventListener('click', () => this.openProviderTab('deepseek'));
+            document.getElementById('setupLink').addEventListener('click', (e) => { e.preventDefault(); this.showSetupModal(); });
+
+            document.getElementById('saveExtIdBtn').addEventListener('click', () => this.saveExtensionId());
+            document.getElementById('closeModalBtn').addEventListener('click', () => this.hideSetupModal());
+
+            // Provider card clicks
+            document.getElementById('card-chatgpt').addEventListener('click', () => {
+                if (this.providerStatus.chatgpt.loggedIn) this.selectProvider('chatgpt');
+                else this.addMessage('system', 'ChatGPT is not logged in. Open ChatGPT, log in, then refresh.');
+            });
+            document.getElementById('card-deepseek').addEventListener('click', () => {
+                if (this.providerStatus.deepseek.loggedIn) this.selectProvider('deepseek');
+                else this.addMessage('system', 'DeepSeek is not logged in. Open DeepSeek, log in, then refresh.');
+            });
+
+            document.getElementById('chatInput').addEventListener('keypress', (e) => {
+                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) this.sendMessage();
+            });
+
+            document.querySelectorAll('.quick-action-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => this.handleQuickAction(e.target.dataset.action));
+            });
+        }
+
+        initializeTemplates() {
+            document.querySelectorAll('.template-item').forEach(item => {
+                item.addEventListener('click', () => this.selectTemplate(item.dataset.template, item));
+            });
+        }
+
+        showSetupModal() {
+            document.getElementById('extIdInput').value = this.extensionId;
+            document.getElementById('setupModal').classList.add('visible');
+        }
+
+        hideSetupModal() {
+            document.getElementById('setupModal').classList.remove('visible');
+        }
+
+        async saveExtensionId() {
+            const id = document.getElementById('extIdInput').value.trim();
+            if (!id) {
+                this.addMessage('system', 'Please paste your extension ID');
+                return;
+            }
+            this.extensionId = id;
+            localStorage.setItem('ai_ide_ext_id', id);
+            this.hideSetupModal();
+            await this.checkExtension();
+        }
+
+        async openProviderTab(provider) {
+            try {
+                await this.sendToExtension({ type: 'OPEN_PROVIDER_TAB', provider });
+                this.addMessage('system', `Opening ${provider === 'chatgpt' ? 'ChatGPT' : 'DeepSeek'}...`);
+                setTimeout(() => this.refreshProviderStatus(), 4000);
+            } catch (e) {
+                if (provider === 'chatgpt') window.open('https://chatgpt.com', '_blank');
+                else window.open('https://chat.deepseek.com', '_blank');
+                this.addMessage('system', `Opened ${provider} in a new tab. Log in, then click Refresh Status.`);
+            }
+        }
+
+        // ---- Template Selection ----
+        selectTemplate(templateType, element) {
+            document.querySelectorAll('.template-item').forEach(el => el.classList.remove('selected'));
+            element.classList.add('selected');
+            this.selectedTemplate = templateType;
+            document.getElementById('selectedTemplate').textContent = element.querySelector('div').textContent;
+
+            const prompts = {
+                html: 'Create a modern HTML/CSS/JS website with the following features: ',
+                php: 'Build a PHP application with MVC structure that includes: ',
+                laravel: 'Create a Laravel application with the following functionality: ',
+                codeigniter: 'Develop a CodeIgniter 4 application that provides: ',
+                wordpress: 'Create a WordPress plugin with the following features: ',
+                fullstack: 'Build a full-stack application using React frontend and Node.js backend with: ',
+                shopify: 'Develop a Shopify app that includes: ',
+                chrome: 'Create a Chrome extension that can: ',
+                api: 'Build a REST API with Express.js that provides: ',
+                database: 'Create a custom database project with APIs for: '
+            };
+
+            const chatInput = document.getElementById('chatInput');
+            if (prompts[templateType] && !chatInput.value.trim()) {
+                chatInput.value = prompts[templateType];
+                chatInput.focus();
+            }
+        }
+
+        // ---- Directory / File System ----
+        async createNewProject() {
+            if (!this.selectedTemplate) {
+                this.addMessage('system', 'Please select a project template first');
+                return;
+            }
+            try {
+                if (!window.showDirectoryPicker) throw new Error('File System Access API not supported. Use Chrome or Edge.');
+                this.directoryHandle = await window.showDirectoryPicker({ mode: 'readwrite', startIn: 'desktop' });
+
+                const perm = await this.directoryHandle.queryPermission({ mode: 'readwrite' });
+                if (perm !== 'granted') {
+                    const np = await this.directoryHandle.requestPermission({ mode: 'readwrite' });
+                    if (np !== 'granted') throw new Error('Write permission not granted');
+                }
+
+                document.getElementById('currentDir').textContent = this.directoryHandle.name;
+                this.fileTree.clear();
+                this.createdFiles.clear();
+                this.openTabs.clear();
+                this.expandedFolders.clear();
+                this.updateFileTree();
+                this.updateTabs();
+                this.updateStatus(`New ${this.selectedTemplate} project ready in ${this.directoryHandle.name}`);
+                this.addMessage('system', `Project directory: ${this.directoryHandle.name}`);
+            } catch (error) {
+                this.addMessage('system', `Error: ${error.message}`);
+            }
+        }
+
+        async selectDirectory() {
+            try {
+                if (!window.showDirectoryPicker) throw new Error('File System Access API not supported.');
+                this.directoryHandle = await window.showDirectoryPicker({ mode: 'readwrite', startIn: 'desktop' });
+                const perm = await this.directoryHandle.queryPermission({ mode: 'readwrite' });
+                if (perm !== 'granted') {
+                    const np = await this.directoryHandle.requestPermission({ mode: 'readwrite' });
+                    if (np !== 'granted') throw new Error('Write permission not granted');
+                }
+                document.getElementById('currentDir').textContent = this.directoryHandle.name;
+                await this.loadFileTree();
+                this.updateStatus(`Loaded: ${this.directoryHandle.name}`);
+                this.addMessage('system', `Directory loaded: ${this.directoryHandle.name}`);
+            } catch (error) {
+                this.addMessage('system', `Error: ${error.message}`);
+            }
+        }
+
+        async loadFileTree() {
+            this.fileTree.clear();
+            this.fileCounter = 0;
+            await this.scanDirectory(this.directoryHandle, '');
+            this.updateFileTree();
+        }
+
+        async scanDirectory(dirHandle, path) {
+            try {
+                for await (const [name, handle] of dirHandle.entries()) {
+                    const fullPath = path ? `${path}/${name}` : name;
+                    if (handle.kind === 'file') {
+                        this.fileTree.set(fullPath, { handle, type: 'file', name });
+                        this.fileCounter++;
+                    } else {
+                        this.fileTree.set(fullPath, { handle, type: 'directory', name });
+                        await this.scanDirectory(handle, fullPath);
+                    }
+                }
+            } catch (e) { /* permission error, skip */ }
+        }
+
+        updateFileTree() {
+            const el = document.getElementById('fileTree');
+            el.innerHTML = '';
+            if (this.fileTree.size === 0) {
+                el.innerHTML = '<div style="color:#888;font-size:11px;padding:16px;text-align:center;">No files yet</div>';
+                document.getElementById('fileCount').textContent = '0 files';
+                return;
+            }
+            const tree = this.buildTreeStructure();
+            document.getElementById('fileCount').textContent = `${this.countFiles(tree)} files`;
+            this.renderTreeNode(tree, el, 0);
+        }
+
+        buildTreeStructure() {
+            const root = { type: 'folder', name: '', children: {}, files: [] };
+            for (const [path, data] of this.fileTree.entries()) {
+                const parts = path.split('/');
+                let current = root;
+                for (let i = 0; i < parts.length - 1; i++) {
+                    const fn = parts[i];
+                    if (!current.children[fn]) {
+                        current.children[fn] = { type: 'folder', name: fn, path: parts.slice(0, i + 1).join('/'), children: {}, files: [] };
+                    }
+                    current = current.children[fn];
+                }
+                if (data.type === 'file') {
+                    current.files.push({ type: 'file', name: parts[parts.length - 1], path, data });
+                }
+            }
+            return root;
+        }
+
+        renderTreeNode(node, container, level) {
+            for (const fn of Object.keys(node.children).sort()) this.renderFolder(node.children[fn], container, level);
+            for (const f of node.files.sort((a, b) => a.name.localeCompare(b.name))) this.renderFile(f, container, level);
+        }
+
+        renderFolder(folder, container, level) {
+            const wrapper = document.createElement('div');
+            const header = document.createElement('div');
+            header.className = 'folder-item';
+            header.style.paddingLeft = `${level * 16 + 8}px`;
+            const isExpanded = this.expandedFolders.has(folder.path);
+            header.innerHTML = `<span class="expand-icon ${isExpanded ? 'expanded' : ''}">${isExpanded ? '\u{1F4C2}' : '\u{1F4C1}'}</span><span>${folder.name}</span>`;
+            header.addEventListener('click', () => this.toggleFolder(folder.path));
+            const content = document.createElement('div');
+            if (isExpanded) this.renderTreeNode(folder, content, level + 1);
+            wrapper.appendChild(header);
+            wrapper.appendChild(content);
+            container.appendChild(wrapper);
+        }
+
+        renderFile(file, container, level) {
+            const el = document.createElement('div');
+            el.className = 'file-item';
+            el.style.paddingLeft = `${level * 16 + 24}px`;
+            const isNew = this.createdFiles.has(file.path);
+            el.innerHTML = `<span class="file-icon">${this.getFileIcon(file.name)}</span><span>${file.name}</span>${isNew ? '<span style="color:#4fc3f7;font-size:10px;margin-left:4px;">\u25CF</span>' : ''}`;
+            el.addEventListener('click', () => {
+                document.querySelectorAll('.file-item').forEach(i => i.classList.remove('selected'));
+                el.classList.add('selected');
+                this.openFile(file.path, file.data);
+            });
+            container.appendChild(el);
+        }
+
+        toggleFolder(p) {
+            if (this.expandedFolders.has(p)) this.expandedFolders.delete(p);
+            else this.expandedFolders.add(p);
+            this.updateFileTree();
+        }
+
+        countFiles(node) {
+            let c = node.files.length;
+            for (const ch of Object.values(node.children)) c += this.countFiles(ch);
+            return c;
+        }
+
+        getFileIcon(f) {
+            const ext = f.split('.').pop()?.toLowerCase() || '';
+            const m = { js:'JS', jsx:'JSX', ts:'TS', tsx:'TSX', html:'<>', htm:'<>', css:'#', scss:'#', php:'PHP', json:'{}', xml:'<>', yaml:'~', yml:'~', py:'PY', java:'J', md:'MD', sql:'DB', sh:'$', txt:'T', vue:'V', env:'.E' };
+            return m[ext] || 'F';
+        }
+
+        async openFile(path, data) {
+            try {
+                if (this.openTabs.has(path)) { this.switchTab(path); return; }
+                const file = await data.handle.getFile();
+                const content = await file.text();
+                this.openTabs.set(path, { name: data.name, content, handle: data.handle, originalContent: content, hasChanges: false });
+                this.activeTab = path;
+                this.currentFile = path;
+                this.currentFileHandle = data.handle;
+                if (this.monacoEditor) {
+                    monaco.editor.setModelLanguage(this.monacoEditor.getModel(), this.getLang(data.name));
+                    this.monacoEditor.setValue(content);
+                }
+                this.updateTabs();
+                this.updateEditorStatus(`Opened: ${path}`);
+            } catch (e) {
+                this.addMessage('system', `Error opening file: ${e.message}`);
+            }
+        }
+
+        getLang(f) {
+            const ext = f.split('.').pop()?.toLowerCase() || '';
+            const m = { js:'javascript', jsx:'javascript', ts:'typescript', tsx:'typescript', html:'html', htm:'html', css:'css', scss:'scss', json:'json', xml:'xml', yaml:'yaml', yml:'yaml', php:'php', py:'python', java:'java', md:'markdown', sql:'sql', sh:'shell', rb:'ruby', go:'go', rs:'rust', vue:'html', env:'plaintext' };
+            return m[ext] || 'plaintext';
+        }
+
+        updateTabs() {
+            const c = document.getElementById('editorTabs');
+            c.innerHTML = '';
+            if (this.openTabs.size === 0) {
+                const t = document.createElement('div');
+                t.className = 'tab active';
+                t.innerHTML = '<span>Welcome</span>';
+                c.appendChild(t);
+                return;
+            }
+            for (const [path, data] of this.openTabs.entries()) {
+                const t = document.createElement('div');
+                t.className = `tab ${this.activeTab === path ? 'active' : ''}`;
+                t.innerHTML = `<span>${data.name}${data.hasChanges ? ' \u25CF' : ''}</span><span class="tab-close" data-path="${path}">&times;</span>`;
+                t.addEventListener('click', (e) => { if (!e.target.classList.contains('tab-close')) this.switchTab(path); });
+                t.querySelector('.tab-close').addEventListener('click', (e) => { e.stopPropagation(); this.closeTab(path); });
+                c.appendChild(t);
+            }
+        }
+
+        switchTab(path) {
+            if (this.activeTab !== 'welcome' && this.openTabs.has(this.activeTab) && this.monacoEditor) {
+                const cur = this.openTabs.get(this.activeTab);
+                cur.content = this.monacoEditor.getValue();
+                cur.hasChanges = cur.content !== cur.originalContent;
+            }
+            this.activeTab = path;
+            const td = this.openTabs.get(path);
+            if (td && this.monacoEditor) {
+                monaco.editor.setModelLanguage(this.monacoEditor.getModel(), this.getLang(td.name));
+                this.monacoEditor.setValue(td.content);
+                this.currentFile = path;
+                this.currentFileHandle = td.handle;
+                this.updateEditorStatus(`Editing: ${td.name}`);
+            }
+            this.updateTabs();
+        }
+
+        closeTab(path) {
+            const td = this.openTabs.get(path);
+            if (td?.hasChanges && !confirm(`${td.name} has unsaved changes. Close anyway?`)) return;
+            this.openTabs.delete(path);
+            if (this.activeTab === path) {
+                const rem = Array.from(this.openTabs.keys());
+                this.activeTab = rem.length > 0 ? rem[0] : 'welcome';
+                if (this.activeTab === 'welcome' && this.monacoEditor) {
+                    monaco.editor.setModelLanguage(this.monacoEditor.getModel(), 'markdown');
+                    this.monacoEditor.setValue(this.getWelcomeContent());
+                    this.currentFile = null;
+                    this.currentFileHandle = null;
+                } else if (this.activeTab !== 'welcome') {
+                    this.switchTab(this.activeTab);
+                }
+            }
+            this.updateTabs();
+        }
+
+        onEditorChange() {
+            if (this.activeTab !== 'welcome' && this.openTabs.has(this.activeTab)) {
+                const content = this.monacoEditor.getValue();
+                const td = this.openTabs.get(this.activeTab);
+                if (td.content !== content) {
+                    td.content = content;
+                    td.hasChanges = content !== td.originalContent;
+                    this.hasUnsavedChanges = td.hasChanges;
+                    this.updateTabs();
+                    this.updateEditorStatus(td.hasChanges ? `${td.name} — modified` : `${td.name}`);
+                }
+            }
+        }
+
+        updateEditorStatus(msg) { document.getElementById('editorStatus').textContent = msg; }
+
+        async saveCurrentFile() {
+            if (this.activeTab === 'welcome' || !this.currentFileHandle) return;
+            const td = this.openTabs.get(this.activeTab);
+            if (!td?.hasChanges) return;
+            try {
+                const w = await this.currentFileHandle.createWritable();
+                await w.write(td.content);
+                await w.close();
+                td.originalContent = td.content;
+                td.hasChanges = false;
+                this.hasUnsavedChanges = false;
+                this.updateTabs();
+                this.addMessage('system', `Saved: ${td.name}`);
+            } catch (e) {
+                this.addMessage('system', `Save error: ${e.message}`);
+            }
+        }
+
+        async saveAllFiles() {
+            let n = 0;
+            for (const [, td] of this.openTabs) {
+                if (td.hasChanges) {
+                    try {
+                        const w = await td.handle.createWritable();
+                        await w.write(td.content);
+                        await w.close();
+                        td.originalContent = td.content;
+                        td.hasChanges = false;
+                        n++;
+                    } catch (e) { /* skip */ }
+                }
+            }
+            this.hasUnsavedChanges = false;
+            this.updateTabs();
+            if (n > 0) this.addMessage('system', `Saved ${n} file(s)`);
+        }
+
+        // ---- AI Messaging ----
+        async sendMessage() {
+            const input = document.getElementById('chatInput');
+            const message = input.value.trim();
+            if (!message) return;
+
+            if (!this.directoryHandle) {
+                this.addMessage('system', 'Please select a project directory first (New Project or Open Folder)');
+                return;
+            }
+
+            if (!this.extensionConnected) {
+                this.addMessage('system', 'Extension not connected. Click "View Setup Instructions" to set up.');
+                return;
+            }
+
+            if (!this.selectedProvider) {
+                this.addMessage('system', 'Please select a provider (ChatGPT or DeepSeek) first');
+                return;
+            }
+
+            if (!this.providerStatus[this.selectedProvider]?.loggedIn) {
+                this.addMessage('system', `${this.selectedProvider} is not logged in. Open it, log in, then Refresh Status.`);
+                return;
+            }
+
+            input.value = '';
+            this.addMessage('user', message);
+
+            document.getElementById('sendBtn').style.display = 'none';
+            document.getElementById('stopBtn').style.display = 'block';
+            this.isGenerating = true;
+
+            try {
+                await this.generateResponse(message);
+            } catch (e) {
+                if (e.name !== 'AbortError') this.addMessage('system', `Error: ${e.message}`);
+            } finally {
+                document.getElementById('sendBtn').style.display = 'block';
+                document.getElementById('stopBtn').style.display = 'none';
+                this.isGenerating = false;
+            }
+        }
+
+        async generateResponse(userMessage) {
+            const systemPrompt = await this.buildSystemPrompt();
+            const fullPrompt = `${systemPrompt}\n\nUser request: ${userMessage}`;
+
+            const loadingId = Date.now();
+            const providerName = this.selectedProvider === 'chatgpt' ? 'ChatGPT' : 'DeepSeek';
+            this.addMessage('ai', `<span class="loading">Sending to ${providerName}...</span>`, loadingId);
+
+            try {
+                const resp = await this.sendToExtension({
+                    type: 'SEND_PROMPT',
+                    provider: this.selectedProvider,
+                    prompt: fullPrompt
+                });
+
+                const el = document.getElementById(`msg-${loadingId}`);
+                if (el) el.remove();
+
+                if (!resp || !resp.ok) {
+                    throw new Error(resp?.error || 'Failed to get response');
+                }
+
+                const aiResponse = resp.response;
+                this.addMessage('ai', aiResponse);
+                await this.processAIResponse(aiResponse);
+
+                this.chatHistory.push(
+                    { role: 'user', content: userMessage },
+                    { role: 'assistant', content: aiResponse }
+                );
+            } catch (e) {
+                const el = document.getElementById(`msg-${loadingId}`);
+                if (el) el.remove();
+                throw e;
+            }
+        }
+
+        async buildSystemPrompt() {
+            const currentFiles = Array.from(this.fileTree.keys()).filter(p => this.fileTree.get(p).type === 'file').join(', ');
+            let fileContents = '';
+            let count = 0;
+            const maxFiles = 8;
+
+            for (const [path, fd] of this.fileTree.entries()) {
+                if (fd.type === 'file' && count < maxFiles) {
+                    try {
+                        let content;
+                        if (this.openTabs.has(path)) {
+                            content = this.openTabs.get(path).content;
+                        } else {
+                            const f = await fd.handle.getFile();
+                            content = await f.text();
+                        }
+                        if (content.length > 1500) content = content.substring(0, 1500) + '\n[truncated]';
+                        fileContents += `\n\n=== FILE: ${path} ===\n${content}`;
+                        count++;
+                    } catch (e) { /* skip unreadable files */ }
+                }
+            }
+
+            return `You are an expert full-stack developer integrated into an IDE.
+
+PROJECT CONTEXT:
+- Template: ${this.selectedTemplate || 'None'}
+- Directory: ${this.directoryHandle?.name || 'None'}
+- Existing files: ${currentFiles || 'None'}
+${fileContents ? `\nFILE CONTENTS:${fileContents}` : ''}
+
+INSTRUCTIONS:
+1. Wrap each file in markdown code blocks with the filename like:
+\`\`\`filename:path/to/file.ext
+[code here]
+\`\`\`
+2. Create complete, production-ready code
+3. Include all necessary files
+4. Follow best practices and modern standards
+5. Add proper error handling`;
+        }
+
+        async processAIResponse(response) {
+            const fileRegex = /```(?:[\w-]+:)?([\w\-/.]+)\s*\n([\s\S]*?)```/g;
+            let match;
+            const files = [];
+
+            while ((match = fileRegex.exec(response)) !== null) {
+                let filename = match[1].trim();
+                const content = match[2].trim();
+                if (filename.startsWith('filename:')) filename = filename.replace('filename:', '').trim();
+                if (filename && content && !filename.includes(' ')) files.push({ filename, content });
+            }
+
+            if (files.length > 0) {
+                this.addMessage('system', `Creating ${files.length} file(s)...`);
+                for (const f of files) {
+                    try {
+                        await this.createFile(f.filename, f.content);
+                        this.addMessage('system', `Created: ${f.filename}`);
+                    } catch (e) {
+                        this.addMessage('system', `Failed: ${f.filename} — ${e.message}`);
+                    }
+                }
+                await this.loadFileTree();
+            }
+        }
+
+        async createFile(filename, content) {
+            if (!this.directoryHandle) throw new Error('No directory selected');
+            const pathParts = filename.split('/');
+            let current = this.directoryHandle;
+
+            for (let i = 0; i < pathParts.length - 1; i++) {
+                try {
+                    current = await current.getDirectoryHandle(pathParts[i]);
+                } catch {
+                    current = await current.getDirectoryHandle(pathParts[i], { create: true });
+                }
+            }
+
+            const name = pathParts[pathParts.length - 1];
+            let fh;
+            try { fh = await current.getFileHandle(name); }
+            catch { fh = await current.getFileHandle(name, { create: true }); }
+
+            const w = await fh.createWritable();
+            await w.write(content);
+            await w.close();
+
+            this.createdFiles.add(filename);
+            this.fileTree.set(filename, { handle: fh, type: 'file', name });
+
+            if (this.openTabs.size === 0) await this.openFile(filename, { handle: fh, name });
+        }
+
+        async createFileFromChat(filename, content) {
+            try {
+                await this.createFile(filename, content);
+                this.addMessage('system', `Created: ${filename}`);
+                await this.loadFileTree();
+            } catch (e) {
+                this.addMessage('system', `Error creating ${filename}: ${e.message}`);
+            }
+        }
+
+        // ---- Quick Actions ----
+        handleQuickAction(action) {
+            const chatInput = document.getElementById('chatInput');
+            const actions = {
+                'fix-bugs': 'Review the current code and fix any bugs or issues you find',
+                'optimize': 'Optimize the current code for better performance and efficiency',
+                'document': 'Add comprehensive documentation and comments to the current code',
+                'test': 'Create unit tests for the current code',
+                'refactor': 'Refactor the current code to improve readability and maintainability',
+                'new-chat': null
+            };
+
+            if (action === 'new-chat') {
+                if (this.selectedProvider) {
+                    this.sendToExtension({ type: 'NEW_CHAT', provider: this.selectedProvider })
+                        .then(() => this.addMessage('system', 'Started new chat'))
+                        .catch(e => this.addMessage('system', `Error: ${e.message}`));
+                }
+                return;
+            }
+
+            if (actions[action]) {
+                chatInput.value = actions[action];
+                chatInput.focus();
+            }
+        }
+
+        stopGeneration() {
+            this.addMessage('system', 'Stop requested (the AI may still finish its current response)');
+        }
+
+        clearChat() {
+            document.getElementById('chatMessages').innerHTML = '';
+            this.chatHistory = [];
+            this.showWelcomeMessage();
+        }
+
+        // ---- Messages ----
+        showWelcomeMessage() {
+            const msgs = [
+                'AI Web IDE — Direct Browser AI Integration',
+                '',
+                'SETUP CHECKLIST:',
+                '1. Install the companion extension (see Setup Instructions)',
+                '2. Log in to ChatGPT and/or DeepSeek in another tab',
+                '3. Click "Refresh Status" to detect your sessions',
+                '4. Select a provider card (ChatGPT or DeepSeek)',
+                '5. Select a project template and open a folder',
+                '6. Start building!',
+                '',
+                'No API keys required — uses your existing browser sessions.'
+            ];
+            for (const m of msgs) {
+                if (m === '') this.addMessage('system', '<div style="height:6px;"></div>');
+                else this.addMessage('system', m);
+            }
+        }
+
+        addMessage(type, content, id = null) {
+            const c = document.getElementById('chatMessages');
+            const d = document.createElement('div');
+            d.className = 'message';
+            d.id = id ? `msg-${id}` : `msg-${Date.now()}`;
+            const inner = document.createElement('div');
+            inner.className = `message-${type}`;
+            inner.innerHTML = this.formatMessage(content);
+            d.appendChild(inner);
+            c.appendChild(d);
+            c.scrollTop = c.scrollHeight;
+        }
+
+        formatMessage(content) {
+            return content
+                .replace(/```(\w+):([\w\-/.]+)\n([\s\S]*?)```/g, (match, lang, filename, code) => {
+                    const safeCode = code.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/'/g, "\\'");
+                    return `<div class="code-block">
+                        <div class="code-header">
+                            <span>${filename}</span>
+                            <button class="create-file-btn" onclick="aiIDE.createFileFromChat('${filename}', \`${safeCode}\`)">Create File</button>
+                        </div>
+                        <pre><code>${this.escapeHtml(code)}</code></pre>
+                    </div>`;
+                })
+                .replace(/```(\w+)?\n([\s\S]*?)```/g, (match, lang, code) => {
+                    return `<div class="code-block"><pre><code>${this.escapeHtml(code)}</code></pre></div>`;
+                })
+                .replace(/`([^`]+)`/g, '<code style="background:#333;padding:1px 3px;border-radius:2px;">$1</code>')
+                .replace(/\n/g, '<br>');
+        }
+
+        escapeHtml(text) {
+            const d = document.createElement('div');
+            d.textContent = text;
+            return d.innerHTML;
+        }
+
+        updateStatus(msg) { document.getElementById('statusText').textContent = msg; }
+    }
+
+    let aiIDE;
+    window.addEventListener('DOMContentLoaded', () => {
+        aiIDE = new AIWebIDE();
+        window.aiIDE = aiIDE;
+    });
+
+    window.addEventListener('beforeunload', (e) => {
+        if (aiIDE?.hasUnsavedChanges) {
+            e.preventDefault();
+            e.returnValue = 'You have unsaved changes.';
+            return e.returnValue;
+        }
+    });
+    </script>
+</body>
+</html>
